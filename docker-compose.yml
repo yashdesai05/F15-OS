@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: antigravity_db
+    restart: always
+    environment:
+      POSTGRES_USER: antigravity
+      POSTGRES_PASSWORD: secretpassword
+      POSTGRES_DB: antigravity_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  minio:
+    image: minio/minio:latest
+    container_name: antigravity_minio
+    restart: always
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadminpassword
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  server:
+    build: ./server
+    container_name: antigravity_server
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - DB_HOST=db
+      - DB_USER=antigravity
+      - DB_PASSWORD=secretpassword
+      - DB_NAME=antigravity_db
+      - MINIO_ENDPOINT=minio
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadminpassword
+      - JWT_SECRET=antigravity_super_secret_jwt
+    depends_on:
+      - db
+      - minio
+
+  client:
+    build: ./client
+    container_name: antigravity_client
+    restart: always
+    ports:
+      - "5173:5173"
+    depends_on:
+      - server
+
+volumes:
+  pgdata:
+  minio_data:
