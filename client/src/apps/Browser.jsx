@@ -35,9 +35,9 @@ const Browser = () => {
       setStatus('saving');
       const domain = new URL(url).hostname.replace('www.', '');
       const fileName = customName || `download-${domain}-${Date.now().toString().slice(-4)}.txt`;
-      const content = customContent || `Source: ${url}\nDomain: ${domain}\nDownloaded at: ${new Date().toLocaleString()}\n\nThis is a simulation of a downloaded link from the Antigravity Browser.`;
+      const content = customContent || `Source: ${url}\nDomain: ${domain}\nDownloaded at: ${new Date().toLocaleString()}\n\nThis is a simulation of a downloaded link from the F15 Browser.`;
       
-      await axios.post('http://localhost:5000/api/files', {
+      await axios.post('/api/files', {
         name: fileName,
         content: content
       });

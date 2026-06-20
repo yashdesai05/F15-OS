@@ -1,71 +1,118 @@
 import React from 'react';
 import axios from 'axios';
-// eslint-disable-next-line no-unused-vars
 import { AnimatePresence, motion } from 'framer-motion';
-import { LayoutGrid, EyeOff, Layout, AlignLeft, AlignCenter, AlignRight, Wallpaper, RefreshCw, FolderPlus, FilePlus } from 'lucide-react';
+import { 
+    LayoutGrid, EyeOff, Layout, AlignLeft, AlignCenter, AlignRight, 
+    Wallpaper, RefreshCw, FolderPlus, FilePlus, Play, Trash2, Edit 
+} from 'lucide-react';
 import { useConfigStore, useWindowStore, useDialogStore } from '../store';
 
-const ContextMenu = ({ x, y, visible, onClose }) => {
+const ContextMenu = ({ x, y, visible, onClose, type = 'bg', target = null, onDelete = null, onRename = null }) => {
   const { setIconAlignment, hideIcons, setHideIcons } = useConfigStore();
   const { openWindow } = useWindowStore();
   const { openPrompt, openAlert } = useDialogStore();
 
   if (!visible) return null;
 
-  const menuItems = [
-    { 
-        label: 'Refresh', 
-        icon: RefreshCw, 
-        action: () => window.location.reload() 
-    },
-    {
-        label: 'New Folder',
-        icon: FolderPlus,
-        action: () => {
-            openPrompt('Create Folder', 'Enter new folder name:', 'New Folder', async (name) => {
-                if (!name) return;
-                try {
-                    await axios.post('http://localhost:5000/api/files', { name, isDir: true });
-                } catch {
-                    openAlert('Error', 'Failed to create folder.');
-                }
-            });
-        }
-    },
-    {
-        label: 'New File',
-        icon: FilePlus,
-        action: () => {
-            openPrompt('Create File', 'Enter new file name:', 'New File.txt', async (name) => {
-                if (!name) return;
-                try {
-                    await axios.post('http://localhost:5000/api/files', { name, content: '', isDir: false });
-                } catch {
-                    openAlert('Error', 'Failed to create file.');
-                }
-            });
-        }
-    },
-    { 
-        label: 'Sort Icons', 
-        icon: LayoutGrid,
-        submenu: [
-            { label: 'Left', icon: AlignLeft, action: () => setIconAlignment('left') },
-            { label: 'Center', icon: AlignCenter, action: () => setIconAlignment('center') },
-            { label: 'Right', icon: AlignRight, action: () => setIconAlignment('right') },
-        ]
-    },
-    { 
-        label: hideIcons ? 'Show Icons' : 'Hide Icons', 
-        icon: EyeOff, 
-        action: () => setHideIcons(!hideIcons) 
-    },
-    { 
-        label: 'Change Wallpaper', 
-        icon: Wallpaper, 
-        action: () => openWindow({ id: 'settings', title: 'Settings', icon: Layout }) 
-    },
-  ];
+  let menuItems = [];
+
+  if (type === 'bg') {
+    menuItems = [
+      { 
+          label: 'Refresh', 
+          icon: RefreshCw, 
+          action: () => {
+              window.dispatchEvent(new CustomEvent('refresh_desktop'));
+          } 
+      },
+      {
+          label: 'New Folder',
+          icon: FolderPlus,
+          action: () => {
+              openPrompt('Create Folder', 'Enter new folder name:', 'New Folder', async (name) => {
+                  if (!name) return;
+                  const sanitizedName = name.replace(/[/\\]/g, '');
+                  try {
+                      await axios.post('/api/files', { name: `Desktop/${sanitizedName}`, isDir: true });
+                      window.dispatchEvent(new CustomEvent('refresh_desktop'));
+                  } catch {
+                      openAlert('Error', 'Failed to create folder.');
+                  }
+              });
+          }
+      },
+      {
+          label: 'New File',
+          icon: FilePlus,
+          action: () => {
+              openPrompt('Create File', 'Enter new file name:', 'New File.txt', async (name) => {
+                  if (!name) return;
+                  const sanitizedName = name.replace(/[/\\]/g, '');
+                  try {
+                      await axios.post('/api/files', { name: `Desktop/${sanitizedName}`, content: '', isDir: false });
+                      window.dispatchEvent(new CustomEvent('refresh_desktop'));
+                  } catch {
+                      openAlert('Error', 'Failed to create file.');
+                  }
+              });
+          }
+      },
+      { 
+          label: 'Sort Icons', 
+          icon: LayoutGrid,
+          submenu: [
+              { label: 'Left', icon: AlignLeft, action: () => setIconAlignment('left') },
+              { label: 'Center', icon: AlignCenter, action: () => setIconAlignment('center') },
+              { label: 'Right', icon: AlignRight, action: () => setIconAlignment('right') },
+          ]
+      },
+      { 
+          label: hideIcons ? 'Show Icons' : 'Hide Icons', 
+          icon: EyeOff, 
+          action: () => setHideIcons(!hideIcons) 
+      },
+      { 
+          label: 'Change Wallpaper', 
+          icon: Wallpaper, 
+          action: () => openWindow({ id: 'settings', title: 'Settings', icon: Layout }) 
+      },
+    ];
+  } else if (type === 'file') {
+    menuItems = [
+      {
+          label: 'Open',
+          icon: Play,
+          action: () => {
+              if (target.onOpen) target.onOpen();
+          }
+      },
+      {
+          label: 'Rename',
+          icon: Edit,
+          action: () => {
+              if (onRename) onRename(target);
+          }
+      },
+      {
+          label: 'Delete',
+          icon: Trash2,
+          className: 'text-red-400 hover:text-red-300 hover:bg-red-500/10',
+          action: () => {
+              if (onDelete) onDelete(target);
+          }
+      }
+    ];
+  } else if (type === 'shortcut') {
+    menuItems = [
+      {
+          label: 'Open Application',
+          icon: Play,
+          action: () => {
+              openWindow(target);
+          }
+      }
+    ];
+  }
 
   return (
     <AnimatePresence>
@@ -86,7 +133,7 @@ const ContextMenu = ({ x, y, visible, onClose }) => {
                   onClose();
                 }
               }}
-              className="w-full flex items-center justify-between px-3 py-2 text-sm text-white/80 hover:bg-white/10 hover:text-white rounded-lg transition-colors group"
+              className={`w-full flex items-center justify-between px-3 py-2 text-sm text-white/80 hover:bg-white/10 hover:text-white rounded-lg transition-colors group ${item.className || ''}`}
             >
               <div className="flex items-center space-x-3">
                 <item.icon size={16} />

@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { AlertTriangle, Info, Check, X } from 'lucide-react';
 
 const DialogModal = () => {
-    const { isOpen, title, message, type, defaultValue, onConfirm, onCancel, closeDialog } = useDialogStore();
+    const { isOpen, title, message, type, defaultValue, onConfirm, onCancel, onAlternative, closeDialog } = useDialogStore();
     const [inputValue, setInputValue] = useState(defaultValue || '');
 
     useEffect(() => {
@@ -68,26 +68,55 @@ const DialogModal = () => {
 
                         {/* Footer */}
                         <div className="flex items-center justify-end space-x-3 pt-2">
-                            {(type === 'prompt' || type === 'confirm') && (
-                                <button
-                                    type="button"
-                                    onClick={onCancel || closeDialog}
-                                    className="px-5 py-2 rounded-xl text-xs font-bold uppercase tracking-widest text-white/50 hover:text-white hover:bg-white/5 transition-all outline-none"
-                                >
-                                    Cancel
-                                </button>
+                            {type === 'three-choice' ? (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={onCancel || closeDialog}
+                                        className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-widest text-white/50 hover:text-white hover:bg-white/5 transition-all outline-none"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={onAlternative}
+                                        className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-widest text-red-400 hover:text-white hover:bg-red-500 transition-all active:scale-95 outline-none border border-red-500/30"
+                                    >
+                                        Don't Save
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => onConfirm()}
+                                        className="flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-widest text-white bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/20 transition-all active:scale-95 outline-none"
+                                    >
+                                        <Check size={14} />
+                                        <span>Save</span>
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    {(type === 'prompt' || type === 'confirm') && (
+                                        <button
+                                            type="button"
+                                            onClick={onCancel || closeDialog}
+                                            className="px-5 py-2 rounded-xl text-xs font-bold uppercase tracking-widest text-white/50 hover:text-white hover:bg-white/5 transition-all outline-none"
+                                        >
+                                            Cancel
+                                        </button>
+                                    )}
+                                    <button
+                                        type="submit"
+                                        className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-widest text-white transition-all active:scale-95 outline-none ${
+                                            type === 'alert' 
+                                                ? 'bg-red-500 hover:bg-red-600 shadow-lg shadow-red-500/20' 
+                                                : 'bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/20'
+                                        }`}
+                                    >
+                                        {type === 'alert' ? <X size={14} /> : <Check size={14} />}
+                                        <span>{type === 'alert' ? 'Close' : 'Confirm'}</span>
+                                    </button>
+                                </>
                             )}
-                            <button
-                                type="submit"
-                                className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-widest text-white transition-all active:scale-95 outline-none ${
-                                    type === 'alert' 
-                                        ? 'bg-red-500 hover:bg-red-600 shadow-lg shadow-red-500/20' 
-                                        : 'bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/20'
-                                }`}
-                            >
-                                {type === 'alert' ? <X size={14} /> : <Check size={14} />}
-                                <span>{type === 'alert' ? 'Close' : 'Confirm'}</span>
-                            </button>
                         </div>
                     </form>
                 </motion.div>

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
@@ -12,15 +12,43 @@ import {
     History, Globe, Maximize2, Minimize2
 } from 'lucide-react';
 
-import { useWindowStore } from '../store';
+import { useWindowStore, useDialogStore } from '../store';
 
-const Word = () => {
-  const { openWindow } = useWindowStore();
+const Word = ({ window }) => {
+  const { openWindow, closeWindow, updateWindowProps } = useWindowStore();
+  const { openThreeChoice } = useDialogStore();
   const [title, setTitle] = useState('Document1.docx');
   const [status, setStatus] = useState('');
   const [activeTab, setActiveTab] = useState('Home');
   const [wordCount, setWordCount] = useState(11);
-  const [content, setContent] = useState('<h1 class="ql-align-center"><strong style="color: rgb(43, 87, 154);">Project Report</strong></h1><p><br></p><p>Welcome to <strong>Antigravity Word Pro</strong>. Start typing below.</p>');
+  const [content, setContent] = useState('<h1 class="ql-align-center"><strong style="color: rgb(43, 87, 154);">Project Report</strong></h1><p><br></p><p>Welcome to <strong>F15 Word Pro</strong>. Start typing below.</p>');
+
+  const [savedContent, setSavedContent] = useState('<h1 class="ql-align-center"><strong style="color: rgb(43, 87, 154);">Project Report</strong></h1><p><br></p><p>Welcome to <strong>F15 Word Pro</strong>. Start typing below.</p>');
+  const [savedTitle, setSavedTitle] = useState('Document1.docx');
+
+  useEffect(() => {
+    if (window?.title?.startsWith('Word - ')) {
+        const fn = window.title.replace('Word - ', '');
+        setTitle(fn);
+        setSavedTitle(fn);
+        const fetchFile = async () => {
+            try {
+                const res = await axios.get(`/api/files/${fn}`);
+                if (res.data.content !== undefined) {
+                    setContent(res.data.content);
+                    setSavedContent(res.data.content);
+                    const text = res.data.content.replace(/<[^>]*>/g, '');
+                    const words = text.trim().split(/\s+/).filter(w => w.length > 0);
+                    setWordCount(words.length);
+                }
+            } catch (err) {
+                console.error('Failed to load doc content', err);
+            }
+        };
+        fetchFile();
+    }
+  }, [window?.title]);
+
   const [readMode, setReadMode] = useState(false);
   const [theme, setTheme] = useState('standard');
   const [margins, setMargins] = useState('normal');
@@ -121,18 +149,50 @@ const Word = () => {
   const handleSave = async () => {
     try {
       setStatus('saving');
-      await axios.post('http://localhost:5000/api/files', {
+      await axios.post('/api/files', {
         name: title,
         content: content,
         appFolder: 'Words'
       });
+      setSavedContent(content);
+      setSavedTitle(title);
       setStatus('saved');
       setTimeout(() => setStatus(''), 2000);
+      window.dispatchEvent(new CustomEvent('refresh_desktop'));
+      return true;
     } catch {
       setStatus('error');
       setTimeout(() => setStatus(''), 2000);
+      return false;
     }
   };
+
+  useEffect(() => {
+    const isDirty = content !== savedContent || title !== savedTitle;
+    
+    const onCloseAttempt = () => {
+      if (isDirty) {
+        openThreeChoice(
+          'Unsaved Changes',
+          `Do you want to save changes to ${title}?`,
+          async () => {
+            const success = await handleSave();
+            if (success) {
+              closeWindow(window.id);
+            }
+          },
+          () => {
+            closeWindow(window.id);
+          },
+          () => {}
+        );
+      } else {
+        closeWindow(window.id);
+      }
+    };
+
+    updateWindowProps(window.id, { onCloseAttempt });
+  }, [content, savedContent, title, savedTitle, window?.id, openThreeChoice, closeWindow, updateWindowProps]);
 
   const tabs = ['File', 'Home', 'Insert', 'Draw', 'Design', 'Layout', 'References', 'Review', 'View'];
 
@@ -178,7 +238,7 @@ const Word = () => {
                         onChange={(e) => setTitle(e.target.value)}
                         className="bg-transparent border-none outline-none text-[11px] font-bold leading-tight w-32 focus:bg-white/10 rounded px-1"
                     />
-                    <span className="text-[9px] opacity-70 leading-tight px-1">Saved to Antigravity Cloud</span>
+                    <span className="text-[9px] opacity-70 leading-tight px-1">Saved to F15 Cloud</span>
                 </div>
             </div>
             
@@ -353,15 +413,7 @@ const Word = () => {
                     </>
                 )}
 
-                <div className="flex-1 flex justify-end items-center pr-4">
-                    <button 
-                        onClick={handleSave}
-                        className="bg-[#2b579a] text-white px-5 py-2.5 rounded shadow-lg shadow-blue-500/10 hover:bg-[#23467d] transition-all flex items-center space-x-2 active:scale-95"
-                    >
-                        <Save size={18} />
-                        <span className="text-xs font-bold uppercase tracking-widest">Save Doc</span>
-                    </button>
-                </div>
+
             </div>
           </div>
         </>

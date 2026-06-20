@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { 
     Presentation, Play, Image as ImageIcon, Layout, Save, Plus, 
@@ -6,16 +6,53 @@ import {
     Monitor, Type, Maximize2, Share2, User, Search, ChevronDown,
     Square, Circle, PlayCircle
 } from 'lucide-react';
+import { useWindowStore, useDialogStore } from '../store';
 
-const PowerPoint = () => {
+const PowerPoint = ({ window }) => {
+  const { closeWindow, updateWindowProps } = useWindowStore();
+  const { openThreeChoice } = useDialogStore();
   const [slides, setSlides] = useState([
-    { id: 1, title: 'Antigravity OS', content: 'Modern Web Operating System\nVersion 1.0.0' },
+    { id: 1, title: 'F15 OS', content: 'Modern Web Operating System\nVersion 1.0.0' },
     { id: 2, title: 'Future of Computing', content: 'Seamless interaction across environments.' }
   ]);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [title, setTitle] = useState('Presentation1.pptx');
   const [status, setStatus] = useState('');
   const [activeTab, setActiveTab] = useState('Home');
   const [isPresenting, setIsPresenting] = useState(false);
+
+  const [savedSlidesString, setSavedSlidesString] = useState(JSON.stringify([
+    { id: 1, title: 'F15 OS', content: 'Modern Web Operating System\nVersion 1.0.0' },
+    { id: 2, title: 'Future of Computing', content: 'Seamless interaction across environments.' }
+  ]));
+  const [savedTitle, setSavedTitle] = useState('Presentation1.pptx');
+
+  useEffect(() => {
+    if (window?.title?.startsWith('PowerPoint - ')) {
+        const fn = window.title.replace('PowerPoint - ', '');
+        setTitle(fn);
+        setSavedTitle(fn);
+        const fetchFile = async () => {
+            try {
+                setStatus('loading');
+                const res = await axios.get(`/api/files/${fn}`);
+                if (res.data.content) {
+                    const parsed = JSON.parse(res.data.content);
+                    if (Array.isArray(parsed)) {
+                        setSlides(parsed);
+                        setSavedSlidesString(res.data.content);
+                        setActiveSlide(0);
+                    }
+                }
+                setStatus('');
+            } catch (err) {
+                console.error(err);
+                setStatus('error');
+            }
+        };
+        fetchFile();
+    }
+  }, [window?.title]);
 
   const addSlide = () => {
     setSlides([...slides, { id: Date.now(), title: 'New Slide', content: 'Click to add text' }]);
@@ -32,17 +69,50 @@ const PowerPoint = () => {
   const handleSave = async () => {
     try {
       setStatus('saving');
-      await axios.post('http://localhost:5000/api/files', {
-        name: 'Presentation1.pptx',
-        content: JSON.stringify(slides)
+      const slidesStr = JSON.stringify(slides);
+      await axios.post('/api/files', {
+        name: title,
+        content: slidesStr
       });
+      setSavedSlidesString(slidesStr);
+      setSavedTitle(title);
       setStatus('saved');
       setTimeout(() => setStatus(''), 2000);
+      window.dispatchEvent(new CustomEvent('refresh_desktop'));
+      return true;
     } catch {
       setStatus('error');
       setTimeout(() => setStatus(''), 2000);
+      return false;
     }
   };
+
+  useEffect(() => {
+    const onCloseAttempt = () => {
+      const isDirty = JSON.stringify(slides) !== savedSlidesString || title !== savedTitle;
+      
+      if (isDirty) {
+        openThreeChoice(
+          'Unsaved Changes',
+          `Do you want to save changes to ${title}?`,
+          async () => {
+            const success = await handleSave();
+            if (success) {
+              closeWindow(window.id);
+            }
+          },
+          () => {
+            closeWindow(window.id);
+          },
+          () => {}
+        );
+      } else {
+        closeWindow(window.id);
+      }
+    };
+
+    updateWindowProps(window.id, { onCloseAttempt });
+  }, [slides, savedSlidesString, title, savedTitle, window?.id, openThreeChoice, closeWindow, updateWindowProps]);
 
   const tabs = ['File', 'Home', 'Insert', 'Draw', 'Design', 'Transitions', 'Animations', 'Slide Show', 'Review', 'View'];
 
@@ -74,8 +144,13 @@ const PowerPoint = () => {
                 <Presentation size={16} />
             </div>
             <div className="flex flex-col">
-                <span className="text-[11px] font-bold leading-tight">Presentation1.pptx</span>
-                <span className="text-[9px] opacity-70 leading-tight">Saved to Antigravity OS</span>
+                <input 
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="bg-transparent border-none outline-none text-[11px] font-bold leading-tight w-32 focus:bg-white/10 rounded px-1 text-white placeholder-white/50"
+                />
+                <span className="text-[9px] opacity-70 leading-tight px-1">Saved to F15 OS</span>
             </div>
         </div>
         
@@ -114,6 +189,35 @@ const PowerPoint = () => {
                 </button>
             ))}
         </div>
+
+        {activeTab === 'File' && (
+            <div className="h-24 px-6 flex items-center space-x-0 bg-white border-t border-gray-100 overflow-hidden">
+                <div className="flex flex-col h-full py-2 px-4 border-r border-gray-100">
+                    <div className="flex-1 flex flex-col justify-center space-y-1">
+                        <button onClick={() => {
+                            setSlides([{ id: Date.now(), title: 'New Presentation', content: 'Click to add text' }]);
+                            setActiveSlide(0);
+                        }} className="flex flex-col items-center justify-center p-2 hover:bg-gray-100 rounded text-[#b7472a] transition-all">
+                            <Plus size={20} />
+                            <span className="text-[10px] font-bold mt-1 leading-none text-center">New</span>
+                        </button>
+                    </div>
+                    <span className="text-[9px] text-gray-400 text-center uppercase tracking-widest mt-1">Start</span>
+                </div>
+                <div className="flex flex-col h-full py-2 px-4 border-r border-gray-100">
+                    <div className="flex-1 flex items-center space-x-2">
+                        <button 
+                            onClick={handleSave}
+                            className="bg-[#b7472a] text-white px-5 py-2 rounded shadow-lg shadow-orange-500/10 hover:bg-[#963a22] transition-all flex items-center space-x-2 active:scale-95 text-xs font-bold"
+                        >
+                            <Save size={16} />
+                            <span>Save</span>
+                        </button>
+                    </div>
+                    <span className="text-[9px] text-gray-400 text-center uppercase tracking-widest mt-1">Actions</span>
+                </div>
+            </div>
+        )}
 
         {activeTab === 'Home' && (
             <div className="h-24 px-6 flex items-center space-x-0 bg-white border-t border-gray-100 overflow-hidden">
@@ -170,13 +274,6 @@ const PowerPoint = () => {
                         >
                             <PlayCircle size={28} className="group-hover:text-[#b7472a] transition-colors" />
                             <span className="text-[10px] font-bold mt-1 uppercase tracking-tighter">Present</span>
-                        </button>
-                        <button 
-                            onClick={handleSave}
-                            className="bg-[#b7472a] text-white px-5 py-2.5 rounded shadow-lg shadow-orange-500/10 hover:bg-[#963a22] transition-all flex items-center space-x-2 active:scale-95"
-                        >
-                            <Save size={18} />
-                            <span className="text-xs font-bold uppercase tracking-widest">Save</span>
                         </button>
                      </div>
                 </div>

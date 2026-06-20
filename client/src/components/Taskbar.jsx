@@ -3,8 +3,12 @@ import { useWindowStore, useConfigStore } from '../store';
 import TaskbarContextMenu from './TaskbarContextMenu';
 import { 
     Home, Search, Cpu, Globe, Code, Folder, Terminal as TerminalIcon, 
-    FileText, Palette, Table, Presentation as SlideIcon, Settings 
+    FileText, Palette, Table, Presentation as SlideIcon, Settings, Gamepad2,
+    Bell, LayoutGrid, Calculator
 } from 'lucide-react';
+import ControlCenter from './ControlCenter';
+import NotificationCenter from './NotificationCenter';
+import { useNotificationStore } from '../store';
 
 const APP_MAP = {
   browser: { icon: Globe, color: 'text-blue-400', title: 'Browser' },
@@ -17,13 +21,21 @@ const APP_MAP = {
   excel: { icon: Table, color: 'text-green-600', title: 'Excel' },
   powerpoint: { icon: SlideIcon, color: 'text-orange-600', title: 'PowerPoint' },
   settings: { icon: Settings, color: 'text-gray-400', title: 'Settings' },
+  dino: { icon: Gamepad2, color: 'text-orange-500', title: 'Dino Game' },
+  taskmanager: { icon: Cpu, color: 'text-slate-400', title: 'Task Manager' },
+  calculator: { icon: Calculator, color: 'text-cyan-400', title: 'Calculator' },
 };
 
 const Taskbar = ({ onStartMenuClick, onSearchClick }) => {
   const { windows, activeWindowId, focusWindow, toggleMinimize, openWindow } = useWindowStore();
   const { pinnedApps } = useConfigStore();
+  const { notifications } = useNotificationStore();
   const [time, setTime] = useState(new Date());
   const [contextMenu, setContextMenu] = useState(null);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isControlCenterOpen, setIsControlCenterOpen] = useState(false);
+
+  const unreadCount = notifications.filter(n => !n.is_read).length;
 
   useEffect(() => {
     const timer = setInterval(() => setTime(new Date()), 1000);
@@ -119,12 +131,40 @@ const Taskbar = ({ onStartMenuClick, onSearchClick }) => {
       <div className="flex-1" />
 
       {/* System Tray */}
-      <div className="flex items-center space-x-4 px-4 h-full">
+      <div className="flex items-center space-x-2 px-4 h-full">
+        {/* Quick Settings */}
+        <button 
+          onClick={() => setIsControlCenterOpen(!isControlCenterOpen)}
+          className={`flex items-center space-x-2 p-1.5 rounded-lg transition-colors group ${isControlCenterOpen ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/50 hover:text-white/80'}`}
+          title="Quick Toggles"
+        >
+            <LayoutGrid size={16} />
+        </button>
+
+        {/* Notifications */}
+        <button 
+          onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+          className={`flex items-center relative p-1.5 rounded-lg transition-colors group ${isNotificationsOpen ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/50 hover:text-white/80'}`}
+          title="Notifications"
+        >
+            <Bell size={16} />
+            {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 rounded-full flex items-center justify-center text-[9px] font-black tracking-tighter text-white border border-white/20 shadow-lg shadow-red-500/30">
+                    {unreadCount}
+                </span>
+            )}
+        </button>
+
+        <div className="w-[1px] h-6 bg-white/10 mx-1" />
+
         <button className="flex items-center space-x-1 hover:bg-white/10 p-1.5 rounded-lg transition-colors group">
             <Cpu size={14} className="text-green-400" />
             <span className="text-[10px] text-white/50 group-hover:text-white/80 font-mono">60%</span>
         </button>
-        <div className="flex flex-col items-end text-white/80 select-none mr-2">
+        <div 
+          onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+          className="flex flex-col items-end text-white/80 select-none mr-2 cursor-pointer hover:bg-white/5 px-2 py-0.5 rounded-md transition-colors"
+        >
           <span className="text-[11px] font-bold tracking-tight">
             {time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
@@ -133,6 +173,10 @@ const Taskbar = ({ onStartMenuClick, onSearchClick }) => {
           </span>
         </div>
       </div>
+
+      {/* Panels */}
+      <ControlCenter isOpen={isControlCenterOpen} onClose={() => setIsControlCenterOpen(false)} />
+      <NotificationCenter isOpen={isNotificationsOpen} onClose={() => setIsNotificationsOpen(false)} />
 
       {/* Context Menu Component */}
       {contextMenu && (

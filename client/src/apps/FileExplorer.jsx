@@ -9,24 +9,26 @@ import {
 } from 'lucide-react';
 import { useWindowStore, useDialogStore } from '../store';
 
-const FileExplorer = () => {
+const FileExplorer = ({ window }) => {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('grid');
   const [search, setSearch] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
-  const [currentPath, setCurrentPath] = useState('This PC');
+  const [currentPath, setCurrentPath] = useState(window?.initialPath || 'This PC');
+  const [history, setHistory] = useState([window?.initialPath || 'This PC']);
+  const [historyIndex, setHistoryIndex] = useState(0);
   const [sortBy, setSortBy] = useState('name'); // name, size, type
   const [sortOrder, setSortOrder] = useState('asc'); // asc, desc
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, type: 'bg', file: null });
   
-  const { openWindow } = useWindowStore();
+  const { openWindow, activeWindow } = useWindowStore();
   const { openPrompt, openAlert, openConfirm } = useDialogStore();
 
   const fetchFiles = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await axios.get('http://localhost:5000/api/files');
+      const { data } = await axios.get('/api/files');
       setFiles(data);
     } catch (err) {
       console.error('Failed to fetch files:', err);
@@ -54,32 +56,70 @@ const FileExplorer = () => {
       return () => document.removeEventListener('click', closeMenu);
   }, []);
 
-  const handleOpenFolder = () => {
-      openWindow({ id: 'vscode', title: 'VS Code' });
+  useEffect(() => {
+      if (activeWindow === 'explorer') {
+          fetchFiles();
+      }
+  }, [activeWindow, fetchFiles]);
+
+  const navigateTo = (path) => {
+      const newHistory = history.slice(0, historyIndex + 1);
+      newHistory.push(path);
+      setHistory(newHistory);
+      setHistoryIndex(newHistory.length - 1);
+      setCurrentPath(path);
+  };
+
+  const goBack = () => {
+      if (historyIndex > 0) {
+          setHistoryIndex(historyIndex - 1);
+          setCurrentPath(history[historyIndex - 1]);
+      }
+  };
+
+  const handleOpenFolder = (file) => {
+      navigateTo(file.name);
   };
 
   const handleOpenFile = async (file) => {
-      if (!file.isDir) {
-          localStorage.setItem('vscode_filename', file.name);
-          try {
-              const res = await axios.get(`http://localhost:5000/api/files/${file.name}`);
-              if (res.data.content !== undefined) {
-                  localStorage.setItem('vscode_code', res.data.content);
-                  window.dispatchEvent(new CustomEvent('vscode_open_file', { 
-                      detail: { name: file.name, content: res.data.content } 
-                  }));
-              }
-          } catch (e) {
-              console.error(e);
+      if (file.isDir) return;
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      
+      // Cache values for editors to load
+      localStorage.setItem('vscode_filename', file.name);
+      try {
+          const res = await axios.get(`/api/files/${file.name}`);
+          if (res.data.content !== undefined) {
+              localStorage.setItem('vscode_code', res.data.content);
+              window.dispatchEvent(new CustomEvent('vscode_open_file', { 
+                  detail: { name: file.name, content: res.data.content } 
+              }));
           }
+      } catch (e) {
+          console.error(e);
       }
-      openWindow({ id: 'vscode', title: 'VS Code' });
+
+      // Route files to appropriate apps
+      if (['txt', 'log', 'ini', 'conf', 'json'].includes(ext) || !file.name.includes('.')) {
+          openWindow({ id: 'notepad', title: `Notepad - ${file.name}` });
+      } else if (['doc', 'docx', 'rtf'].includes(ext)) {
+          openWindow({ id: 'word', title: `Word - ${file.name}` });
+      } else if (['xls', 'xlsx', 'csv'].includes(ext)) {
+          openWindow({ id: 'excel', title: `Excel - ${file.name}` });
+      } else if (['ppt', 'pptx'].includes(ext)) {
+          openWindow({ id: 'powerpoint', title: `PowerPoint - ${file.name}` });
+      } else if (['png', 'jpg', 'jpeg', 'gif', 'svg'].includes(ext)) {
+          openWindow({ id: 'paint', title: `Paint - ${file.name}` });
+      } else {
+          openWindow({ id: 'vscode', title: 'VS Code' });
+      }
   };
 
   const deleteFile = (name) => {
     openConfirm('Confirm Deletion', `Are you sure you want to delete ${name}?`, async () => {
       try {
-        await axios.delete(`http://localhost:5000/api/files/${name}`);
+        await axios.delete(`/api/files/${name}`);
         fetchFiles();
       } catch (err) {
         console.error('Failed to delete file:', err);
@@ -93,10 +133,10 @@ const FileExplorer = () => {
           if (!name) return;
           // Ensure name doesn't contain path slashes to avoid "New Folder/New Folder" confusion
           const sanitizedName = name.replace(/[/\\]/g, '');
-          const finalName = currentPath === 'Desktop' ? `Desktop/${sanitizedName}` : sanitizedName;
+          const finalName = currentPath === 'This PC' ? sanitizedName : `${currentPath}/${sanitizedName}`;
           
           try {
-              await axios.post('http://localhost:5000/api/files', {
+              await axios.post('/api/files', {
                   name: finalName,
                   content: isFolder ? undefined : '',
                   isDir: isFolder
@@ -115,11 +155,21 @@ const FileExplorer = () => {
 
   const filteredFiles = files.filter(f => {
       const matchesSearch = f.name.toLowerCase().includes(search.toLowerCase());
-      if (currentPath === 'Desktop') {
-          return matchesSearch && f.name.startsWith('Desktop/');
+      if (!matchesSearch) return false;
+
+      if (currentPath === 'This PC') {
+          // In root view, only show top-level files and folders
+          return !f.name.includes('/');
+      } else if (currentPath === 'Desktop') {
+          // In Desktop view, only show items DIRECTLY inside Desktop/
+          const parts = f.name.split('/');
+          return parts[0] === 'Desktop' && parts.length === 2;
       } else {
-          // This PC view: show everything EXCEPT Desktop items to keep them separate
-          return matchesSearch && !f.name.startsWith('Desktop/');
+          // Inside a subfolder
+          const folderPrefix = currentPath + '/';
+          if (!f.name.startsWith(folderPrefix)) return false;
+          const relativeName = f.name.slice(folderPrefix.length);
+          return !relativeName.includes('/');
       }
   }).sort((a, b) => {
       // Always keep directories on top unless specified otherwise (optional)
@@ -150,7 +200,11 @@ const FileExplorer = () => {
           <div className="flex items-center justify-between px-6 py-4">
                 <div className="flex items-center space-x-6">
                     <div className="flex items-center space-x-3 bg-white/5 p-1 rounded-xl border border-white/5">
-                        <button className="p-2 hover:bg-white/10 rounded-lg transition-all text-slate-400 hover:text-white">
+                        <button 
+                            onClick={goBack} 
+                            disabled={historyIndex === 0}
+                            className={`p-2 rounded-lg transition-all ${historyIndex === 0 ? 'opacity-30 cursor-not-allowed' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}
+                        >
                             <ChevronLeft size={18} />
                         </button>
                         <button className="p-2 opacity-30 cursor-not-allowed">
@@ -252,8 +306,8 @@ const FileExplorer = () => {
                         {sidebarItems.map(item => (
                             <button 
                                 key={item.label} 
-                                onClick={() => setCurrentPath(item.label)}
-                                className={`w-full flex items-center space-x-4 px-4 py-3 rounded-2xl transition-all duration-300 group ${currentPath === item.label ? 'bg-white/5 text-white shadow-lg' : 'hover:bg-white/[0.03] text-slate-400 hover:text-slate-200'}`}
+                                onClick={() => navigateTo(item.label)}
+                                className={`w-full flex items-center space-x-4 px-4 py-3 rounded-2xl transition-all duration-300 group ${currentPath === item.label || (currentPath.startsWith(item.label + '/') && item.label !== 'This PC') ? 'bg-white/5 text-white shadow-lg' : 'hover:bg-white/[0.03] text-slate-400 hover:text-slate-200'}`}
                             >
                                 <div className={`p-2 rounded-xl scale-90 transition-transform group-hover:scale-100 ${item.bg}`}>
                                     <item.icon size={18} className={`${item.color}`} />
@@ -440,7 +494,7 @@ const FileExplorer = () => {
                              openPrompt('Rename', 'Enter new name:', contextMenu.file.name, async (newName) => {
                                  if (!newName || newName === contextMenu.file.name) return;
                                  try {
-                                     await axios.put('http://localhost:5000/api/files/rename', { oldName: contextMenu.file.name, newName });
+                                     await axios.put('/api/files/rename', { oldName: contextMenu.file.name, newName });
                                      fetchFiles();
                                  } catch {
                                      openAlert('Error', 'Failed to rename asset.');

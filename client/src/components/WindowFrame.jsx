@@ -88,7 +88,14 @@ const WindowFrame = ({ children, window: win }) => {
             {win.maximized ? <Minimize2 size={14} /> : <Square size={14} />}
           </button>
           <button 
-            onClick={(e) => { e.stopPropagation(); closeWindow(win.id); }}
+            onClick={(e) => { 
+              e.stopPropagation(); 
+              if (win.onCloseAttempt) {
+                win.onCloseAttempt();
+              } else {
+                closeWindow(win.id);
+              }
+            }}
             className="p-1.5 hover:bg-red-500/80 hover:text-white rounded-md transition-colors text-white/70"
           >
             <X size={14} />

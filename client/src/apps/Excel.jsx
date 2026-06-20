@@ -9,61 +9,138 @@ import {
     Image as ImageIcon, BarChart3, Lock, Eye, HelpCircle,
     Layout, Filter, Database, MessageSquare
 } from 'lucide-react';
+import { useWindowStore, useDialogStore } from '../store';
 
-const Excel = () => {
+const Excel = ({ window }) => {
+  const { closeWindow, updateWindowProps } = useWindowStore();
+  const { openThreeChoice } = useDialogStore();
   const [status, setStatus] = useState('');
   const [activeTab, setActiveTab] = useState('Home');
   const [selection, setSelection] = useState({ col: 'A', row: 1, val: '' });
+  const [title, setTitle] = useState('Book1.xlsx');
+  
+  const [savedDataString, setSavedDataString] = useState('');
+  const [savedTitle, setSavedTitle] = useState('Book1.xlsx');
   const jspreadsheetRef = useRef(null);
   const spreadsheetInstance = useRef(null);
+
+  useEffect(() => {
+    if (window?.title?.startsWith('Excel - ')) {
+        const fn = window.title.replace('Excel - ', '');
+        setTitle(fn);
+    }
+  }, [window?.title]);
 
   useEffect(() => {
     const container = jspreadsheetRef.current;
     if (!container) return;
     
-    const initialData = Array.from({length: 40}, () => Array(26).fill(''));
-
-    spreadsheetInstance.current = jspreadsheet(container, {
-        data: initialData,
-        minDimensions: [26, 40],
-        tableOverflow: true,
-        tableWidth: "100%",
-        tableHeight: "100%",
-        columns: Array.from({length: 26}, () => ({ type: 'text', width: 100 })),
-        onselection: (instance, x1, y1) => {
-            const col = String.fromCharCode(65 + parseInt(x1));
-            const row = parseInt(y1) + 1;
-            const val = instance.jexcel.getValueFromCoords(x1, y1);
-            setSelection({ col, row, val });
-        },
-        onchange: (instance, cell, x, y, value) => {
-            setSelection(prev => ({ ...prev, val: value }));
+    let isMounted = true;
+    
+    const initSpreadsheet = async () => {
+        let gridData = Array.from({length: 40}, () => Array(26).fill(''));
+        
+        if (title && title !== 'Book1.xlsx') {
+            try {
+                const res = await axios.get(`/api/files/${title}`);
+                if (res.data.content) {
+                    const parsed = JSON.parse(res.data.content);
+                    if (Array.isArray(parsed)) {
+                        gridData = parsed;
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to load excel data', err);
+            }
         }
-    });
+        
+        if (!isMounted) return;
+        
+        container.innerHTML = '';
+        
+        spreadsheetInstance.current = jspreadsheet(container, {
+            data: gridData,
+            minDimensions: [26, 40],
+            tableOverflow: true,
+            tableWidth: "100%",
+            tableHeight: "100%",
+            columns: Array.from({length: 26}, () => ({ type: 'text', width: 100 })),
+            onselection: (instance, x1, y1) => {
+                const col = String.fromCharCode(65 + parseInt(x1));
+                const row = parseInt(y1) + 1;
+                const val = instance.jexcel.getValueFromCoords(x1, y1);
+                setSelection({ col, row, val });
+            },
+            onchange: (instance, cell, x, y, value) => {
+                setSelection(prev => ({ ...prev, val: value }));
+            }
+        });
 
+        setSavedDataString(JSON.stringify(gridData));
+        setSavedTitle(title);
+    };
+    
+    initSpreadsheet();
+    
     return () => {
+        isMounted = false;
         if (container) {
             container.innerHTML = '';
         }
-    }
-  }, []);
+    };
+  }, [title]);
 
   const handleSave = async () => {
     try {
       setStatus('saving');
       const currentData = spreadsheetInstance.current?.getData() || [];
-      await axios.post('http://localhost:5000/api/files', {
-        name: 'Spreadsheet1.xlsx',
-        content: JSON.stringify(currentData),
+      const dataStr = JSON.stringify(currentData);
+      await axios.post('/api/files', {
+        name: title,
+        content: dataStr,
         appFolder: 'Excel'
       });
+      setSavedDataString(dataStr);
+      setSavedTitle(title);
       setStatus('saved');
       setTimeout(() => setStatus(''), 2000);
+      window.dispatchEvent(new CustomEvent('refresh_desktop'));
+      return true;
     } catch {
       setStatus('error');
       setTimeout(() => setStatus(''), 2000);
+      return false;
     }
   };
+
+  useEffect(() => {
+    const onCloseAttempt = () => {
+      const currentData = spreadsheetInstance.current?.getData() || [];
+      const currentDataStr = JSON.stringify(currentData);
+      const isDirty = currentDataStr !== savedDataString || title !== savedTitle;
+      
+      if (isDirty) {
+        openThreeChoice(
+          'Unsaved Changes',
+          `Do you want to save changes to ${title}?`,
+          async () => {
+            const success = await handleSave();
+            if (success) {
+              closeWindow(window.id);
+            }
+          },
+          () => {
+            closeWindow(window.id);
+          },
+          () => {}
+        );
+      } else {
+        closeWindow(window.id);
+      }
+    };
+
+    updateWindowProps(window.id, { onCloseAttempt });
+  }, [savedDataString, title, savedTitle, window?.id, openThreeChoice, closeWindow, updateWindowProps]);
 
   const tabs = ['File', 'Home', 'Insert', 'Page Layout', 'Formulas', 'Data', 'Review', 'View', 'Help'];
 
@@ -76,8 +153,13 @@ const Excel = () => {
                 <FileSpreadsheet size={16} />
             </div>
             <div className="flex flex-col">
-                <span className="text-[11px] font-bold leading-tight">Book1.xlsx</span>
-                <span className="text-[9px] opacity-70 leading-tight">Saved to Antigravity OS</span>
+                <input 
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="bg-transparent border-none outline-none text-[11px] font-bold leading-tight w-32 focus:bg-white/10 rounded px-1 text-white placeholder-white/50"
+                />
+                <span className="text-[9px] opacity-70 leading-tight px-1">Saved to F15 OS</span>
             </div>
         </div>
         
@@ -214,15 +296,20 @@ const Excel = () => {
                 </>
             )}
 
-            <div className="flex-1 flex justify-end items-center pr-4">
-                <button 
-                    onClick={handleSave}
-                    className="bg-[#217346] text-white px-5 py-2 rounded shadow-lg shadow-green-500/10 hover:bg-[#1a5a37] transition-all flex items-center space-x-2 active:scale-95"
-                >
-                    <Save size={16} />
-                    <span className="text-[11px] font-bold uppercase tracking-widest">Save Sheet</span>
-                </button>
-            </div>
+            {activeTab === 'File' && (
+                <>
+                    <RibbonGroup label="Start">
+                        <RibbonButton icon={FileSpreadsheet} label="New" onClick={() => {
+                            if (spreadsheetInstance.current) {
+                                spreadsheetInstance.current.setData(Array.from({length: 40}, () => Array(26).fill('')));
+                            }
+                        }} />
+                    </RibbonGroup>
+                    <RibbonGroup label="Actions">
+                        <RibbonButton icon={Save} label="Save" onClick={handleSave} />
+                    </RibbonGroup>
+                </>
+            )}
         </div>
       </div>
 

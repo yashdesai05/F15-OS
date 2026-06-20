@@ -18,6 +18,11 @@ import Paint from './apps/Paint';
 import Word from './apps/Word';
 import Excel from './apps/Excel';
 import PowerPoint from './apps/PowerPoint';
+import DinoGame from './apps/DinoGame';
+import Snake from './apps/Snake';
+import TicTacToe from './apps/TicTacToe';
+import TaskManager from './apps/TaskManager';
+import Calculator from './apps/Calculator';
 
 const APP_COMPONENTS = {
   notepad: Notepad,
@@ -30,6 +35,11 @@ const APP_COMPONENTS = {
   word: Word,
   excel: Excel,
   powerpoint: PowerPoint,
+  dino: DinoGame,
+  snake: Snake,
+  tictactoe: TicTacToe,
+  taskmanager: TaskManager,
+  calculator: Calculator,
   github: () => (
     <div className="w-full h-full bg-[#0d1117]">
         <iframe src="https://github.com" className="w-full h-full border-none" title="GitHub" />
@@ -37,12 +47,41 @@ const APP_COMPONENTS = {
   )
 };
 
-const App = () => { // Changed to arrow function
-  const { windows, openWindow, focusWindow, activeWindowId } = useWindowStore(); // Adjusted destructuring
-  const { wallpaper, wallpaperType, fontFamily } = useConfigStore(); // Adjusted destructuring
-  const { isAuthenticated } = useAuthStore(); // Added isAuthenticated
+const App = () => {
+  const { 
+    windows, openWindow, focusWindow, activeWindowId 
+  } = useWindowStore();
+  const { 
+    wallpaper, wallpaperType, iconAlignment, hideIcons, 
+    fontFamily, iconTheme, pinnedApps, installedPackages,
+    theme, brightness, volume, wifi, bluetooth,
+    fetchSettings, saveSettings 
+  } = useConfigStore();
+  const { isAuthenticated, token } = useAuthStore();
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [booting, setBooting] = useState(true);
+
+  // Sync settings from DB on mount/login
+  useEffect(() => {
+    if (isAuthenticated && token) {
+        fetchSettings(token);
+    }
+  }, [isAuthenticated, token, fetchSettings]);
+
+  // Auto-save settings to DB on change
+  useEffect(() => {
+    if (isAuthenticated && token) {
+        const timer = setTimeout(() => {
+            saveSettings(token);
+        }, 2000); // Debounce saves to 2 seconds
+        return () => clearTimeout(timer);
+    }
+  }, [
+    isAuthenticated, token, saveSettings, 
+    wallpaper, wallpaperType, iconAlignment, hideIcons, 
+    fontFamily, iconTheme, pinnedApps, installedPackages,
+    theme, brightness, volume, wifi, bluetooth
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -65,6 +104,27 @@ const App = () => { // Changed to arrow function
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [windows, activeWindowId, focusWindow]);
+
+  // Handle Invitation Links (?app=tictactoe&room=XYZ)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const appId = params.get('app');
+    const roomId = params.get('room');
+
+    if (appId && APP_COMPONENTS[appId]) {
+        // Find existing app definition
+        const appInfo = Object.entries(APP_COMPONENTS).find(([id]) => id === appId);
+        if (appInfo) {
+            openWindow({
+                id: appId,
+                title: appId.charAt(0).toUpperCase() + appId.slice(1),
+                initialRoomId: roomId
+            });
+            // Clear search params without reload
+            window.history.replaceState({}, '', window.location.pathname);
+        }
+    }
+  }, [openWindow]);
 
   // Added useEffect for context menu
   useEffect(() => {
@@ -98,17 +158,21 @@ const App = () => { // Changed to arrow function
 
   return (
     <div 
-      className="relative w-full h-screen overflow-hidden bg-cover bg-center transition-all duration-1000 bg-black"
+      className={`relative w-full h-screen overflow-hidden bg-cover bg-center transition-all duration-1000 ${theme === 'dark' ? 'bg-[#0a0a0a] dark' : 'bg-[#f0f0f0] light'}`}
       style={{ 
-        backgroundImage: wallpaperType === 'image' ? `url(${wallpaper})` : 'none', 
-        fontFamily: fontFamily 
+        backgroundImage: wallpaperType === 'image' ? `url("${wallpaper}")` : 'none', 
+        fontFamily: fontFamily,
+        filter: `brightness(${brightness}%)`
       }}
     >
       {wallpaperType === 'video' && (
         <video
+          key={wallpaper}
           autoPlay
           muted
           loop
+          playsInline
+          preload="auto"
           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
           src={wallpaper}
         />
@@ -142,7 +206,7 @@ const App = () => { // Changed to arrow function
 
           return (
             <WindowFrame key={win.id} window={win}>
-              <AppComponent window={win} />
+              <AppComponent window={win} initialRoomId={win.initialRoomId} />
             </WindowFrame>
           );
         })}
@@ -166,7 +230,7 @@ const App = () => { // Changed to arrow function
       {booting && (
           <div className="pointer-events-none fixed inset-0 flex items-center justify-center z-[10000] animate-fade-out bg-[#0a0a0a] transition-opacity duration-1000">
               <div className="text-white font-bold text-4xl tracking-widest flex items-center space-x-4 scale-up animate-scale-up">
-                  <span className="bg-blue-500 p-3 rounded-2xl shadow-lg shadow-blue-500/30">AG</span>
+                  <span className="bg-blue-500 p-3 rounded-2xl shadow-lg shadow-blue-500/30">F15</span>
                   <span className="text-white/90">OS</span>
               </div>
           </div>

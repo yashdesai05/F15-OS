@@ -1,7 +1,7 @@
-// Welcome to Antigravity VS Code
+// Welcome to F15 VS Code
 
 function helloWorld() {
-  consadssole.log("Hello from Antigravity OS!");
+  consadssole.log("Hello from F15 OS!");
 }
 
 helloWorld();

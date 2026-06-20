@@ -5,26 +5,39 @@ import { javascript } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { 
     Save, FileText, ChevronDown, Monitor, 
-    Settings, Search, Code, List, User
+    Settings, Search, Code, List, User, Check
 } from 'lucide-react';
 
+import { useWindowStore, useDialogStore } from '../store';
+
 const Notepad = ({ window }) => {
+  const { closeWindow, updateWindowProps } = useWindowStore();
+  const { openThreeChoice } = useDialogStore();
   const [content, setContent] = useState('');
-  const initialFilename = window?.title?.startsWith('Notepad - ') 
-    ? window.title.replace('Notepad - ', '') 
-    : 'untitled.txt';
-    
-  const [filename, setFilename] = useState(initialFilename);
+  const [filename, setFilename] = useState('untitled.txt');
   const [status, setStatus] = useState('');
   const [stats] = useState({ ln: 1, col: 1 });
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+
+  const [savedContent, setSavedContent] = useState('');
+  const [savedFilename, setSavedFilename] = useState('untitled.txt');
+
+  useEffect(() => {
+    const fn = window?.title?.startsWith('Notepad - ') 
+      ? window.title.replace('Notepad - ', '') 
+      : 'untitled.txt';
+    setFilename(fn);
+    setSavedFilename(fn);
+  }, [window?.title]);
 
   useEffect(() => {
     if (filename !== 'untitled.txt') {
         const fetchFile = async () => {
             try {
-                const res = await axios.get(`http://localhost:5000/api/files/${filename}`);
+                const res = await axios.get(`/api/files/${filename}`);
                 if (res.data.content !== undefined) {
                     setContent(res.data.content);
+                    setSavedContent(res.data.content);
                 }
             } catch (err) {
                 console.error('Failed to load file content', err);
@@ -37,17 +50,49 @@ const Notepad = ({ window }) => {
   const handleSave = async () => {
     try {
       setStatus('Saving...');
-      await axios.post('http://localhost:5000/api/files', {
+      await axios.post('/api/files', {
         name: filename,
         content: content,
         appFolder: 'Notepad'
       });
+      setSavedContent(content);
+      setSavedFilename(filename);
       setStatus('Saved successfully!');
       setTimeout(() => setStatus(''), 2000);
+      window.dispatchEvent(new CustomEvent('refresh_desktop'));
+      return true;
     } catch {
       setStatus('Error saving file');
+      return false;
     }
   };
+
+  useEffect(() => {
+    const isDirty = content !== savedContent || filename !== savedFilename;
+    
+    const onCloseAttempt = () => {
+      if (isDirty) {
+        openThreeChoice(
+          'Unsaved Changes',
+          `Do you want to save changes to ${filename}?`,
+          async () => {
+            const success = await handleSave();
+            if (success) {
+              closeWindow(window.id);
+            }
+          },
+          () => {
+            closeWindow(window.id);
+          },
+          () => {}
+        );
+      } else {
+        closeWindow(window.id);
+      }
+    };
+
+    updateWindowProps(window.id, { onCloseAttempt });
+  }, [content, savedContent, filename, savedFilename, window?.id, openThreeChoice, closeWindow, updateWindowProps]);
 
   const menus = ['File', 'Edit', 'Selection', 'View', 'Go', 'Help'];
 
@@ -69,12 +114,50 @@ const Notepad = ({ window }) => {
             <div className="h-4 w-[1px] bg-white/10" />
 
             {/* Simulated Desktop Menus */}
-            <div className="flex items-center space-x-1">
-                {menus.map(menu => (
-                    <button key={menu} className="px-3 py-1 text-[11px] hover:bg-white/5 rounded transition-colors text-white/60 hover:text-white">
-                        {menu}
-                    </button>
-                ))}
+            <div className="flex items-center space-x-1 relative">
+                {menus.map(menu => {
+                    if (menu === 'File') {
+                        return (
+                            <div key={menu} className="relative">
+                                <button 
+                                    onClick={() => setFileMenuOpen(!fileMenuOpen)}
+                                    className="px-3 py-1 text-[11px] hover:bg-white/5 rounded transition-colors text-white/60 hover:text-white"
+                                >
+                                    {menu}
+                                </button>
+                                {fileMenuOpen && (
+                                    <div className="absolute left-0 mt-1 w-32 bg-[#252526] border border-white/10 rounded-md shadow-2xl z-[100] py-1 font-sans">
+                                        <button 
+                                            onClick={() => {
+                                                setFileMenuOpen(false);
+                                                setContent('');
+                                                setFilename('untitled.txt');
+                                            }}
+                                            className="w-full text-left px-3 py-1.5 text-[11px] hover:bg-white/10 text-white/80 hover:text-white"
+                                        >
+                                            New File
+                                        </button>
+                                        <button 
+                                            onClick={() => {
+                                                setFileMenuOpen(false);
+                                                handleSave();
+                                            }}
+                                            className="w-full text-left px-3 py-1.5 text-[11px] hover:bg-white/10 text-white/80 hover:text-white flex items-center justify-between"
+                                        >
+                                            <span>Save</span>
+                                            <span className="opacity-40">Ctrl+S</span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    }
+                    return (
+                        <button key={menu} className="px-3 py-1 text-[11px] hover:bg-white/5 rounded transition-colors text-white/60 hover:text-white">
+                            {menu}
+                        </button>
+                    );
+                })}
             </div>
 
             <div className="flex-1" />
@@ -82,20 +165,13 @@ const Notepad = ({ window }) => {
             <div className="flex items-center space-x-3 pr-2">
                 <Search size={14} className="opacity-40 hover:opacity-100 cursor-pointer" />
                 <Settings size={14} className="opacity-40 hover:opacity-100 cursor-pointer" />
-                <button 
-                    onClick={handleSave}
-                    className="flex items-center space-x-2 px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-xs font-bold transition-all active:scale-95 shadow-lg shadow-blue-500/20"
-                >
-                    <Save size={14} />
-                    <span>Save</span>
-                </button>
             </div>
         </div>
       </div>
 
       {/* Breadcrumbs Placeholder */}
       <div className="flex items-center px-4 h-6 bg-[#1e1e1e] text-[10px] text-white/40 space-x-1 border-b border-white/5">
-            <span>Antigravity OS</span>
+            <span>F15 OS</span>
             <ChevronDown size={10} />
             <span>Notepad</span>
             <ChevronDown size={10} />

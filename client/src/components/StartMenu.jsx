@@ -5,21 +5,27 @@ import { useConfigStore, useAuthStore } from '../store';
 import { 
     Search, FileText, Terminal as TerminalIcon, Settings, Folder, 
     Github as GithubIcon, Globe, Code, Palette, FileText as WordIcon, 
-    Table, Presentation as SlideIcon, Pin, PinOff, LogOut
+    Table, Presentation as SlideIcon, Pin, PinOff, LogOut, Gamepad2,
+    Zap, Grid2X2, Activity, Calculator
 } from 'lucide-react';
 
 const APPS = [
-  { id: 'notepad', title: 'Notepad', icon: FileText, color: 'text-blue-400' },
-  { id: 'terminal', title: 'Terminal', icon: TerminalIcon, color: 'text-green-400' },
   { id: 'explorer', title: 'Files', icon: Folder, color: 'text-yellow-400' },
   { id: 'browser', title: 'Browser', icon: Globe, color: 'text-blue-400' },
   { id: 'vscode', title: 'VS Code', icon: Code, color: 'text-indigo-400' },
-  { id: 'paint', title: 'Paint', icon: Palette, color: 'text-pink-400' },
   { id: 'word', title: 'Word', icon: WordIcon, color: 'text-blue-600' },
   { id: 'excel', title: 'Excel', icon: Table, color: 'text-green-600' },
   { id: 'powerpoint', title: 'PowerPoint', icon: SlideIcon, color: 'text-orange-600' },
+  { id: 'notepad', title: 'Notepad', icon: FileText, color: 'text-blue-400' },
+  { id: 'calculator', title: 'Calculator', icon: Calculator, color: 'text-cyan-400' },
+  { id: 'taskmanager', title: 'Task Manager', icon: Activity, color: 'text-slate-400' },
+  { id: 'paint', title: 'Paint', icon: Palette, color: 'text-pink-400' },
+  { id: 'terminal', title: 'Terminal', icon: TerminalIcon, color: 'text-green-400' },
   { id: 'settings', title: 'Settings', icon: Settings, color: 'text-gray-400' },
   { id: 'github', title: 'GitHub', icon: GithubIcon, color: 'text-white' },
+  { id: 'dino', title: 'Dino Game', icon: Gamepad2, color: 'text-orange-500' },
+  { id: 'snake', title: 'Snake', icon: Zap, color: 'text-green-400' },
+  { id: 'tictactoe', title: 'Tic Tac Toe', icon: Grid2X2, color: 'text-blue-400' },
 ];
 
 const StartMenu = ({ isOpen, onClose, onAppOpen }) => {
@@ -100,7 +106,7 @@ const StartMenu = ({ isOpen, onClose, onAppOpen }) => {
             <div className="mt-8 pt-6 border-t border-white/10 flex items-center justify-between">
               <div className="flex items-center space-x-4">
                 <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-black text-xs shadow-lg shadow-blue-500/20 uppercase tracking-widest">
-                  {user?.username ? user.username.substring(0, 2) : 'AG'}
+                  {user?.username ? user.username.substring(0, 2) : 'F1'}
                 </div>
                 <div>
                   <div className="text-sm font-bold text-white capitalize">{user?.username || 'Guest User'}</div>

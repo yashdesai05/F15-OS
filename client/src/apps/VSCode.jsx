@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import CodeMirror from '@uiw/react-codemirror';
+import { javascript } from '@codemirror/lang-javascript';
+import { oneDark } from '@codemirror/theme-one-dark';
 import { 
   Save, Search, Play, Settings as SettingsIcon, Files, GitBranch, 
   Layout, Check, AlertCircle, Terminal as TerminalIcon, X, RefreshCw, Plus,
@@ -9,11 +12,11 @@ import {
 import { useWindowStore, useConfigStore, useDialogStore } from '../store';
 
 const VSCode = () => {
-  const { closeWindow, openWindow } = useWindowStore();
+  const { closeWindow, openWindow, updateWindowProps } = useWindowStore();
   const { installedPackages } = useConfigStore();
-  const { openPrompt, openAlert } = useDialogStore();
+  const { openPrompt, openAlert, openThreeChoice } = useDialogStore();
   
-  const savedCode = localStorage.getItem('vscode_code') || `// Welcome to Antigravity VS Code\n\nfunction helloWorld() {\n  console.log("Hello from Antigravity OS!");\n}\n\n// Try saving this file or creating a new one!`;
+  const savedCode = localStorage.getItem('vscode_code') || `// Welcome to F15 VS Code\n\nfunction helloWorld() {\n  console.log("Hello from F15 OS!");\n}\n\n// Try saving this file or creating a new one!`;
   const savedFileName = localStorage.getItem('vscode_filename') || 'script.js';
 
   const [code, setCode] = useState(savedCode);
@@ -24,7 +27,7 @@ const VSCode = () => {
   
   // Multiple Terminals
   const [terminals, setTerminals] = useState([
-    { id: 1, history: [{ type: 'output', content: 'Antigravity Bash v5.0.1\nWelcome to VS Code Integrated Terminal.' }], cwd: '~', isBusy: false }
+    { id: 1, history: [{ type: 'output', content: 'F15 Bash v5.0.1\nWelcome to VS Code Integrated Terminal.' }], cwd: '~', isBusy: false }
   ]);
   const [activeTerminalId, setActiveTerminalId] = useState(1);
   
@@ -38,22 +41,29 @@ const VSCode = () => {
   const menuRef = useRef(null);
   const terminalBottomRef = useRef(null);
 
+  const [savedContent, setSavedContent] = useState(savedCode);
+  const [savedFileNameState, setSavedFileNameState] = useState(savedFileName);
+
   // Persistence Hook
   useEffect(() => {
     localStorage.setItem('vscode_code', code);
     localStorage.setItem('vscode_filename', fileName);
-    
+  }, [code, fileName]);
+
+  useEffect(() => {
     // Setup file open listener
     const onOpenFile = (e) => {
         setFileName(e.detail.name);
         setCode(e.detail.content);
+        setSavedFileNameState(e.detail.name);
+        setSavedContent(e.detail.content);
         setTerminalMaximized(false);
         setShowGithub(false); // Open sidebar
     };
     window.addEventListener('vscode_open_file', onOpenFile);
     
     return () => window.removeEventListener('vscode_open_file', onOpenFile);
-  }, [code, fileName]);
+  }, []);
 
   useEffect(() => {
     if (autoSave) {
@@ -61,9 +71,11 @@ const VSCode = () => {
             const nameToSave = fileName;
             if (nameToSave) {
                 setStatus('saving');
-                axios.post('http://localhost:5000/api/files', { name: nameToSave, content: code })
+                axios.post('/api/files', { name: nameToSave, content: code })
                     .then(() => {
                         setStatus('saved');
+                        setSavedContent(code);
+                        setSavedFileNameState(nameToSave);
                         fetchVfsFiles();
                         setTimeout(() => setStatus(''), 2000);
                     })
@@ -79,7 +91,7 @@ const VSCode = () => {
 
   const fetchVfsFiles = async () => {
     try {
-      const res = await axios.get('http://localhost:5000/api/files');
+      const res = await axios.get('/api/files');
       setVfsFiles(res.data);
     } catch (err) {
       console.error('Failed to fetch VFS files', err);
@@ -103,22 +115,54 @@ const VSCode = () => {
 
   const handleSave = async (customName = null) => {
     const nameToSave = customName || fileName;
-    if (!nameToSave) return;
+    if (!nameToSave) return false;
     
     try {
       setStatus('saving');
-      await axios.post('http://localhost:5000/api/files', {
+      await axios.post('/api/files', {
         name: nameToSave,
         content: code
       });
+      setSavedContent(code);
+      setSavedFileNameState(nameToSave);
       setStatus('saved');
       fetchVfsFiles();
       setTimeout(() => setStatus(''), 2000);
+      window.dispatchEvent(new CustomEvent('refresh_desktop'));
+      return true;
     } catch {
       setStatus('error');
       setTimeout(() => setStatus(''), 3000);
+      return false;
     }
   };
+
+  useEffect(() => {
+    const isDirty = code !== savedContent || fileName !== savedFileNameState;
+    
+    const onCloseAttempt = () => {
+      if (isDirty) {
+        openThreeChoice(
+          'Unsaved Changes',
+          `Do you want to save changes to ${fileName}?`,
+          async () => {
+            const success = await handleSave();
+            if (success) {
+              closeWindow('vscode');
+            }
+          },
+          () => {
+            closeWindow('vscode');
+          },
+          () => {}
+        );
+      } else {
+        closeWindow('vscode');
+      }
+    };
+
+    updateWindowProps('vscode', { onCloseAttempt });
+  }, [code, savedContent, fileName, savedFileNameState, openThreeChoice, closeWindow, updateWindowProps]);
 
   const toggleFolder = (path, e) => {
       e?.stopPropagation();
@@ -138,7 +182,7 @@ const VSCode = () => {
           if (!name) return;
           const fullPath = selectedFolder ? `${selectedFolder}/${name}` : name;
           try {
-              await axios.post('http://localhost:5000/api/files', {
+              await axios.post('/api/files', {
                   name: fullPath,
                   content: isFolder ? undefined : '',
                   isDir: isFolder
@@ -250,7 +294,7 @@ const VSCode = () => {
   const loadFile = async (name) => {
     try {
         setFileName(name);
-        const res = await axios.get(`http://localhost:5000/api/files/${name}`);
+        const res = await axios.get(`/api/files/${name}`);
         if (res.data.content !== undefined) {
             setCode(res.data.content);
         }
@@ -290,7 +334,7 @@ const VSCode = () => {
     const args = cmd.trim().split(/\s+/);
     const command = args[0].toLowerCase();
     
-    const newHistory = [...terminal.history, { type: 'input', content: `guest@antigravity:${terminal.cwd}$ ${cmd}` }];
+    const newHistory = [...terminal.history, { type: 'input', content: `guest@f15:${terminal.cwd}$ ${cmd}` }];
     updateTerminal(id, { history: newHistory });
 
     const simulateProgress = async (label, duration = 1500) => {
@@ -347,7 +391,7 @@ const VSCode = () => {
         break;
       case 'ls':
         try {
-          const res = await axios.get('http://localhost:5000/api/files');
+          const res = await axios.get('/api/files');
           output = res.data.map(f => f.name).join('  ');
         } catch { output = 'Error: Connection lost.'; }
         break;
@@ -422,7 +466,7 @@ const VSCode = () => {
         { label: 'Clear History', action: () => updateTerminal(activeTerminalId, { history: [] }) }
     ],
     Help: [
-        { label: 'About Antigravity VS Code' }
+        { label: 'About F15 VS Code' }
     ]
   };
 
@@ -575,17 +619,17 @@ const VSCode = () => {
                             <X size={12} className="ml-auto opacity-20 hover:opacity-100 cursor-pointer transition-all" />
                         </div>
                     </div>
-                    <div className="flex items-center space-x-4 px-5">
-                        <button onClick={() => handleSave()} className="flex items-center space-x-2 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all active:scale-95 text-[10px] font-black tracking-widest uppercase"><Save size={14} /><span>Save</span></button>
-                    </div>
+
                 </div>
 
-                <div className="flex-1 w-full p-10 overflow-y-auto custom-scrollbar">
-                    <textarea 
-                        className="w-full h-full bg-transparent outline-none border-none resize-none font-mono text-sm leading-relaxed text-white/80"
+                <div className="flex-1 w-full overflow-hidden relative">
+                    <CodeMirror 
                         value={code}
-                        onChange={(e) => setCode(e.target.value)}
-                        spellCheck={false}
+                        height="100%"
+                        theme={oneDark}
+                        extensions={[javascript({ jsx: true })]}
+                        onChange={(val) => setCode(val)}
+                        className="h-full w-full text-sm font-mono absolute inset-0 [&>.cm-editor]:h-full [&>.cm-editor]:bg-[#1e1e1e]"
                     />
                 </div>
               </>
@@ -626,7 +670,7 @@ const VSCode = () => {
                     
                     {!currentTerminal.isBusy && (
                         <div className="flex items-center mt-2 group">
-                            <span className="mr-3 font-bold text-green-500 opacity-70">guest@antigravity:<span className="text-blue-400">{currentTerminal.cwd}</span>$</span>
+                            <span className="mr-3 font-bold text-green-500 opacity-70">guest@f15:<span className="text-blue-400">{currentTerminal.cwd}</span>$</span>
                             <input 
                                 className="flex-1 bg-transparent border-none outline-none text-white italic tracking-wide placeholder-white/5" 
                                 autoFocus

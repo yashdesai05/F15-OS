@@ -40,20 +40,20 @@ const Auth = () => {
 
         try {
             if (view === 'signup') {
-                const res = await axios.post('http://localhost:5000/api/auth/signup', {
+                const res = await axios.post('/api/auth/signup', {
                     username: formData.username,
                     email: formData.email,
                     password: formData.password
                 });
                 setAuth(res.data.user, res.data.token);
             } else if (view === 'login') {
-                const res = await axios.post('http://localhost:5000/api/auth/login', {
+                const res = await axios.post('/api/auth/login', {
                     email: formData.email,
                     password: formData.password
                 });
                 setAuth(res.data.user, res.data.token);
             } else if (view === 'forgot') {
-                const res = await axios.post('http://localhost:5000/api/auth/forgot', {
+                const res = await axios.post('/api/auth/forgot', {
                     email: formData.email,
                     newPassword: formData.newPassword
                 });
@@ -68,7 +68,7 @@ const Auth = () => {
     };
 
     return (
-        <div className="fixed inset-0 bg-[#0a0a0a] flex items-center justify-center font-sans overflow-hidden">
+        <div className="fixed inset-0 bg-[#0a0a0a] flex items-center justify-center font-sans overflow-y-auto py-10">
             {/* Animated Background Blob */}
             <div className="absolute inset-0 z-0 flex items-center justify-center opacity-30 pointer-events-none">
                 <div className="w-[800px] h-[800px] bg-blue-600 rounded-full blur-[150px] mix-blend-screen opacity-50 animate-pulse" />
@@ -91,11 +91,14 @@ const Auth = () => {
                                 <div className="inline-flex items-center justify-center p-4 bg-white/5 rounded-2xl mb-6 shadow-inner border border-white/5">
                                     <KeyRound size={32} className="text-blue-400" />
                                 </div>
-                                <h1 className="text-2xl font-black text-white tracking-widest uppercase mb-2">
+                                <p className="text-sm font-mono text-blue-400/60 uppercase tracking-[0.2em] mb-2">
                                     {view === 'login' ? 'System Login' : view === 'signup' ? 'Create Account' : 'Reset Access'}
+                                </p>
+                                <h1 className="text-4xl font-black text-white tracking-tighter italic uppercase mb-2">
+                                    F15 OS
                                 </h1>
-                                <p className="text-xs text-white/40 font-mono">
-                                    {view === 'login' ? 'Authenticate to access antigravity OS' 
+                                <p className="text-[10px] text-white/30 uppercase tracking-widest">
+                                    {view === 'login' ? 'Authenticate to access persistent core' 
                                     : view === 'signup' ? 'Register new credentials' 
                                     : 'Recover your encrypted key'}
                                 </p>
@@ -141,7 +144,7 @@ const Auth = () => {
                                     disabled={loading}
                                     className="w-full relative flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase tracking-[0.2em] py-4 rounded-2xl transition-all shadow-lg shadow-blue-500/20 active:scale-95 disabled:opacity-50 disabled:active:scale-100 group mt-6"
                                 >
-                                    <span>{loading ? 'Processing...' : view === 'login' ? 'Authenticate' : view === 'signup' ? 'Register' : 'Reset Password'}</span>
+                                    <span>{loading ? 'Processing...' : view === 'login' ? 'Authenticate' : view === 'signup' ? 'Create Account' : 'Reset Password'}</span>
                                     {!loading && <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />}
                                 </button>
                             </form>
@@ -151,7 +154,7 @@ const Auth = () => {
                         <div className="bg-[#0a0c0e] py-6 text-center border-t border-white/5">
                             {view === 'login' ? (
                                 <p className="text-xs text-white/40 font-medium">
-                                    New to Antigravity?{' '}
+                                    New to F15 OS?{' '}
                                     <button onClick={() => setView('signup')} className="text-blue-400 hover:text-white transition-colors font-bold ml-1">Create Account</button>
                                 </p>
                             ) : (
